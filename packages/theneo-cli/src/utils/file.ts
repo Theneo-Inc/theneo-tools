@@ -42,31 +42,62 @@ export function isDirectoryEmpty(dir: string): boolean {
   return !fs.existsSync(dir) || fs.readdirSync(dir).length === 0;
 }
 
-const EXPORT_OWNED_FILES = new Set(['index.md', 'section.json', 'theneo.json']);
+const INDEX_FILE = 'index.md';
+const SECTION_FILE = 'section.json';
+const PROJECT_FILE = 'theneo.json';
 
+/**
+ * Directories that are never part of an export. A stale-file sweep must not
+ * descend into dependencies or tooling folders.
+ */
+function isSkippedDirectory(name: string): boolean {
+  return name === 'node_modules' || name.startsWith('.');
+}
+
+/**
+ * Finds files a Theneo export wrote. Only files that can be told apart from the
+ * user's own content count: a section's index.md and section.json (a directory
+ * is a section when it holds a section.json) and theneo.json at the root. A
+ * lone index.md, or a theneo.json in a nested folder, belongs to something else.
+ */
 function collectExportOwnedFiles(
   directory: string,
+  root: string = directory,
   found: string[] = []
 ): string[] {
-  for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
-    const entryPath = path.join(directory, entry.name);
-    if (entry.isDirectory()) {
-      collectExportOwnedFiles(entryPath, found);
-    } else if (EXPORT_OWNED_FILES.has(entry.name)) {
-      found.push(entryPath);
+  const entries = fs.readdirSync(directory, { withFileTypes: true });
+  const fileNames = new Set(
+    entries.filter(entry => !entry.isDirectory()).map(entry => entry.name)
+  );
+
+  if (directory === root && fileNames.has(PROJECT_FILE)) {
+    found.push(path.join(directory, PROJECT_FILE));
+  }
+  if (fileNames.has(SECTION_FILE)) {
+    found.push(path.join(directory, SECTION_FILE));
+    if (fileNames.has(INDEX_FILE)) {
+      found.push(path.join(directory, INDEX_FILE));
+    }
+  }
+
+  for (const entry of entries) {
+    if (entry.isDirectory() && !isSkippedDirectory(entry.name)) {
+      collectExportOwnedFiles(path.join(directory, entry.name), root, found);
     }
   }
   return found;
 }
 
-function removeEmptyDirectories(directory: string, root: string): void {
-  for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
-    if (entry.isDirectory()) {
-      removeEmptyDirectories(path.join(directory, entry.name), root);
-    }
-  }
-  if (directory !== root && fs.readdirSync(directory).length === 0) {
+/** Removes directories left empty by the sweep, never above the export root. */
+function removeEmptyParents(filePath: string, root: string): void {
+  let directory = path.dirname(filePath);
+  while (
+    path.resolve(directory) !== path.resolve(root) &&
+    fs.existsSync(directory) &&
+    fs.readdirSync(directory).length === 0
+  ) {
     fs.rmdirSync(directory);
+    directory = path.dirname(directory);
   }
 }
 
@@ -86,7 +117,7 @@ export function pruneStaleExportFiles(
   );
 
   removed.forEach(filePath => fs.rmSync(filePath));
-  removeEmptyDirectories(directory, directory);
+  removed.forEach(filePath => removeEmptyParents(filePath, directory));
 
   return removed.map(filePath => path.relative(directory, filePath));
 }

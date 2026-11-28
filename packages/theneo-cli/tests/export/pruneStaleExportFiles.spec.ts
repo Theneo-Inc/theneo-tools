@@ -61,6 +61,7 @@ describe('pruneStaleExportFiles', () => {
   it('removes a page that was renamed, leaving only the new one', () => {
     EXPORTED.forEach(name => write(name));
     write(`guides/authentification/${INDEX_MD}`);
+    write(`guides/authentification/${SECTION_JSON}`);
 
     pruneStaleExportFiles(directory, EXPORTED);
 
@@ -71,6 +72,7 @@ describe('pruneStaleExportFiles', () => {
   it('removes a stale page nested several levels deep', () => {
     EXPORTED.forEach(name => write(name));
     write(`guides/authentication/oauth/pkce/${INDEX_MD}`);
+    write(`guides/authentication/oauth/pkce/${SECTION_JSON}`);
 
     pruneStaleExportFiles(directory, EXPORTED);
 
@@ -103,6 +105,7 @@ describe('pruneStaleExportFiles', () => {
   it('keeps a directory that still holds something the export does not own', () => {
     EXPORTED.forEach(name => write(name));
     write(REMOVED_PAGE_INDEX);
+    write(`${REMOVED_PAGE}/${SECTION_JSON}`);
     write(`${REMOVED_PAGE}/screenshot.png`);
 
     pruneStaleExportFiles(directory, EXPORTED);
@@ -113,6 +116,7 @@ describe('pruneStaleExportFiles', () => {
 
   it('never removes the export directory itself', () => {
     write(REMOVED_PAGE_INDEX);
+    write(`${REMOVED_PAGE}/${SECTION_JSON}`);
 
     pruneStaleExportFiles(directory, []);
 
@@ -123,5 +127,50 @@ describe('pruneStaleExportFiles', () => {
     expect(
       pruneStaleExportFiles(path.join(directory, 'missing'), EXPORTED)
     ).toEqual([]);
+  });
+
+  describe('files that are not part of a Theneo export', () => {
+    it('keeps an index.md that has no section.json next to it', () => {
+      EXPORTED.forEach(name => write(name));
+      write(INDEX_MD);
+      write(`blog/${INDEX_MD}`);
+      write('blog/post.md');
+
+      const removed = pruneStaleExportFiles(directory, EXPORTED);
+
+      expect(removed).toEqual([]);
+      expect(exists(INDEX_MD)).toBe(true);
+      expect(exists(`blog/${INDEX_MD}`)).toBe(true);
+      expect(exists('blog/post.md')).toBe(true);
+    });
+
+    it('does not descend into node_modules or hidden directories', () => {
+      EXPORTED.forEach(name => write(name));
+      write(`node_modules/pkg/${INDEX_MD}`);
+      write(`node_modules/pkg/${SECTION_JSON}`);
+      write(`.git/docs/${INDEX_MD}`);
+      write(`.git/docs/${SECTION_JSON}`);
+
+      expect(pruneStaleExportFiles(directory, EXPORTED)).toEqual([]);
+      expect(exists(`node_modules/pkg/${INDEX_MD}`)).toBe(true);
+      expect(exists(`.git/docs/${SECTION_JSON}`)).toBe(true);
+    });
+
+    it('keeps a theneo.json in a nested folder', () => {
+      EXPORTED.forEach(name => write(name));
+      write('examples/other-project/theneo.json');
+
+      expect(pruneStaleExportFiles(directory, EXPORTED)).toEqual([]);
+      expect(exists('examples/other-project/theneo.json')).toBe(true);
+    });
+
+    it('keeps empty directories that were already there', () => {
+      EXPORTED.forEach(name => write(name));
+      fs.mkdirSync(path.join(directory, 'drafts'));
+
+      pruneStaleExportFiles(directory, EXPORTED);
+
+      expect(exists('drafts')).toBe(true);
+    });
   });
 });

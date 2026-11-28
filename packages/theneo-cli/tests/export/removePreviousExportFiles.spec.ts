@@ -8,6 +8,7 @@ import { removePreviousExportFiles } from '../../src/commands/export';
 
 const OTHER_TAB_PAGE = 'other-tab-page';
 const INDEX_MD = 'index.md';
+const SECTION_JSON = 'section.json';
 
 let directory: string;
 
@@ -24,6 +25,7 @@ const seedWithStalePage = (): void => {
   });
   fs.mkdirSync(path.join(directory, OTHER_TAB_PAGE), { recursive: true });
   fs.writeFileSync(path.join(directory, OTHER_TAB_PAGE, INDEX_MD), 'x');
+  fs.writeFileSync(path.join(directory, OTHER_TAB_PAGE, SECTION_JSON), '{}');
 };
 
 const stalePageExists = (): boolean =>
@@ -45,7 +47,12 @@ describe('removePreviousExportFiles', () => {
       SECTION_CONTENTS
     );
 
-    expect(removed).toEqual([path.join(OTHER_TAB_PAGE, INDEX_MD)]);
+    expect(removed.sort()).toEqual(
+      [
+        path.join(OTHER_TAB_PAGE, INDEX_MD),
+        path.join(OTHER_TAB_PAGE, SECTION_JSON),
+      ].sort()
+    );
     expect(stalePageExists()).toBe(false);
   });
 

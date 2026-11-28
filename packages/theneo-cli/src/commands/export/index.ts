@@ -173,7 +173,7 @@ export function initExportCommand(program: Command): Command {
               process.exit(1);
             }
             const shouldContinue = await confirm({
-              message: `The directory ${options.dir} is not empty. Export will overwrite existing files. Continue?`,
+              message: `The directory ${options.dir} is not empty. Export will overwrite existing files and remove pages from a previous export that no longer exist (use --no-clean to keep them). Continue?`,
             });
             if (!shouldContinue) {
               console.log(chalk.dim('Export cancelled'));
